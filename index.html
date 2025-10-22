@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Advanced To-Do List App (with Backend)</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f4f4f9;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      margin: 0;
+      transition: background 0.3s, color 0.3s;
+    }
+    .dark {
+      background: #121212;
+      color: white;
+    }
+    .container {
+      background: #fff;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0px 4px 8px rgba(0,0,0,0.1);
+      width: 420px;
+      text-align: center;
+      transition: background 0.3s, color 0.3s;
+    }
+    .dark .container {
+      background: #1e1e1e;
+      color: white;
+    }
+    h1 { margin-bottom: 10px; }
+    input, select {
+      padding: 8px;
+      margin: 5px 0;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+    }
+    button {
+      padding: 8px 12px;
+      margin: 5px;
+      background: #007bff;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    button:hover { background: #0056b3; }
+    ul {
+      list-style: none;
+      padding: 0;
+      margin-top: 15px;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #f9f9f9;
+      margin: 5px 0;
+      padding: 10px;
+      border-radius: 6px;
+    }
+    li.completed span { text-decoration: line-through; color: gray; }
+    .priority-high { color: red; }
+    .priority-medium { color: orange; }
+    .priority-low { color: green; }
+    .overdue { background: #ffcccc; }
+    .delete {
+      background: #dc3545;
+      color: white;
+      border: none;
+      padding: 5px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .edit {
+      background: #28a745;
+      color: white;
+      border: none;
+      padding: 5px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      margin-right: 5px;
+    }
+    .toggle-btn {
+      background: #444;
+      color: white;
+      float: right;
+      margin-top: -40px;
+      margin-bottom: 10px;
+    }
+    .search-box {
+      width: 100%;
+      padding: 8px;
+      margin-top: 10px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>✅ To-Do List</h1>
+    <button class="toggle-btn" onclick="toggleDarkMode()">🌙</button>
+    <input type="text" id="taskInput" placeholder="Enter task">
+    <select id="priority">
+      <option value="low">Low Priority</option>
+      <option value="medium">Medium Priority</option>
+      <option value="high">High Priority</option>
+    </select>
+    <input type="date" id="dueDate">
+    <button onclick="addTask()">Add</button>
+    <input type="text" id="search" class="search-box" placeholder="Search tasks..." onkeyup="filterTasks()">
+    <ul id="taskList"></ul>
+  </div>
+
+  <script>
+    const API_URL = 'http://localhost:5000/tasks'; // 🌐 Backend base URL
+
+    window.onload = loadTasks;
+
+    // ➕ Add Task
+    async function addTask() {
+      let text = document.getElementById("taskInput").value.trim();
+      let priority = document.getElementById("priority").value;
+      let dueDate = document.getElementById("dueDate").value;
+
+      if (text === "") return;
+
+      const newTask = { text, priority, dueDate, completed: false };
+      await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newTask)
+      });
+
+      document.getElementById("taskInput").value = "";
+      document.getElementById("dueDate").value = "";
+      loadTasks();
+    }
+
+    // 📋 Load all tasks
+    async function loadTasks() {
+      const res = await fetch(API_URL);
+      const tasks = await res.json();
+      const list = document.getElementById("taskList");
+      list.innerHTML = "";
+      tasks.forEach(task => displayTask(task));
+    }
+
+    // 🧱 Display task
+    function displayTask(task) {
+      const li = document.createElement("li");
+
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = task.completed;
+      checkbox.onchange = async () => {
+        task.completed = checkbox.checked;
+        await fetch(`${API_URL}/${task._id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(task)
+        });
+        loadTasks();
+      };
+
+      const span = document.createElement("span");
+      span.textContent = task.text;
+      span.classList.add("priority-" + task.priority);
+
+      if (task.dueDate) {
+        const due = new Date(task.dueDate);
+        const today = new Date();
+        if (due < today && !task.completed) li.classList.add("overdue");
+        span.textContent += ` (Due: ${task.dueDate})`;
+      }
+
+      // ✏️ Edit button
+      const editBtn = document.createElement("button");
+      editBtn.textContent = "Edit";
+      editBtn.className = "edit";
+      editBtn.onclick = async () => {
+        const newText = prompt("Edit task:", task.text);
+        if (!newText || newText.trim() === "") return;
+
+        const newPriority = prompt("Change priority (low, medium, high):", task.priority);
+        const newDate = prompt("Change due date (YYYY-MM-DD):", task.dueDate);
+
+        const updatedTask = {
+          ...task,
+          text: newText.trim(),
+          priority: ["low", "medium", "high"].includes(newPriority) ? newPriority : task.priority,
+          dueDate: newDate || task.dueDate
+        };
+
+        await fetch(`${API_URL}/${task._id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(updatedTask)
+        });
+        loadTasks();
+      };
+
+      // ❌ Delete button
+      const delBtn = document.createElement("button");
+      delBtn.textContent = "Delete";
+      delBtn.className = "delete";
+      delBtn.onclick = async () => {
+        await fetch(`${API_URL}/${task._id}`, { method: 'DELETE' });
+        loadTasks();
+      };
+
+      if (task.completed) li.classList.add("completed");
+
+      li.appendChild(checkbox);
+      li.appendChild(span);
+      li.appendChild(editBtn);
+      li.appendChild(delBtn);
+
+      document.getElementById("taskList").appendChild(li);
+    }
+
+    // 🔍 Search filter
+    function filterTasks() {
+      const searchValue = document.getElementById("search").value.toLowerCase();
+      const tasks = document.querySelectorAll("#taskList li");
+      tasks.forEach(task => {
+        const text = task.innerText.toLowerCase();
+        task.style.display = text.includes(searchValue) ? "" : "none";
+      });
+    }
+
+    // 🌙 Dark Mode
+    function toggleDarkMode() {
+      document.body.classList.toggle("dark");
+    }
+  </script>
+</body>
+</html>
